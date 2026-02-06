@@ -164,7 +164,8 @@ def train(model, train_loader, val_loader, loss_fn, optimizer, config, device):
         Dictionary with training history and best model path
     """
     num_epochs = config.get("num_epochs", 20)
-    patience = config.get("patience", 5)
+    patience = config.get("patience", None)  # None = no early stopping
+    use_early_stopping = config.get("early_stopping", True) and patience is not None
     save_dir = config.get("save_dir", "./checkpoints")
     experiment_name = config.get("experiment_name", "experiment")
 
@@ -184,6 +185,7 @@ def train(model, train_loader, val_loader, loss_fn, optimizer, config, device):
 
     print(f"\n{'='*60}")
     print(f"Starting training: {experiment_name}")
+    print(f"Early Stopping: {'Yes (patience=' + str(patience) + ')' if use_early_stopping else 'No'}")
     print(f"{'='*60}")
 
     for epoch in range(num_epochs):
@@ -211,7 +213,7 @@ def train(model, train_loader, val_loader, loss_fn, optimizer, config, device):
               f"Train Loss: {train_loss:.4f}, Train Acc: {train_acc:.4f} - "
               f"Val Loss: {val_loss:.4f}, Val Acc: {val_acc:.4f}")
 
-        # Early stopping check
+        # Check for best model
         if val_loss < best_val_loss:
             best_val_loss = val_loss
             best_val_acc = val_acc
@@ -230,18 +232,20 @@ def train(model, train_loader, val_loader, loss_fn, optimizer, config, device):
             print(f"  -> New best model saved!")
         else:
             patience_counter += 1
-            if patience_counter >= patience:
+            # Early stopping check (only if enabled)
+            if use_early_stopping and patience_counter >= patience:
                 print(f"\nEarly stopping triggered after {epoch+1} epochs!")
                 break
 
-    print(f"\nTraining completed!")
+    print(f"\nTraining completed! Total epochs: {len(history['train_loss'])}")
     print(f"Best Validation Loss: {best_val_loss:.4f}, Best Validation Acc: {best_val_acc:.4f}")
 
     return {
         "history": history,
         "best_model_path": best_model_path,
         "best_val_loss": best_val_loss,
-        "best_val_acc": best_val_acc
+        "best_val_acc": best_val_acc,
+        "total_epochs": len(history["train_loss"])
     }
 
 
@@ -419,8 +423,192 @@ def run_experiment(config, data_dir="./data"):
         "history": train_result["history"],
         "test_metrics": metrics,
         "best_val_loss": train_result["best_val_loss"],
-        "best_val_acc": train_result["best_val_acc"]
+        "best_val_acc": train_result["best_val_acc"],
+        "total_epochs": train_result["total_epochs"]
     }
+
+
+def generate_report_txt(all_results, save_path="./checkpoints/training_report.txt"):
+    """
+    Generate a detailed text report with all experiment results for filling report.md.
+
+    Args:
+        all_results: List of experiment result dictionaries
+        save_path: Path to save the report
+    """
+    lines = []
+    lines.append("=" * 80)
+    lines.append("BÁO CÁO KẾT QUẢ TRAINING - CATS VS DOGS CLASSIFICATION")
+    lines.append(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    lines.append("=" * 80)
+    lines.append("")
+
+    # ===== SUMMARY TABLE =====
+    lines.append("=" * 80)
+    lines.append("BẢNG TỔNG HỢP KẾT QUẢ (Copy vào report.md)")
+    lines.append("=" * 80)
+    lines.append("")
+    lines.append("| Experiment | Accuracy | Precision | Recall | F1-Score | Best Val Acc | Epochs |")
+    lines.append("|------------|----------|-----------|--------|----------|--------------|--------|")
+
+    for r in all_results:
+        m = r["test_metrics"]
+        lines.append(
+            f"| {r['experiment_name']:<20} | {m['accuracy']*100:.2f}% | "
+            f"{m['precision']:.4f} | {m['recall']:.4f} | {m['f1_score']:.4f} | "
+            f"{r['best_val_acc']*100:.2f}% | {r.get('total_epochs', 'N/A')} |"
+        )
+
+    lines.append("")
+    lines.append("")
+
+    # ===== DETAILED RESULTS FOR EACH EXPERIMENT =====
+    for r in all_results:
+        lines.append("=" * 80)
+        lines.append(f"EXPERIMENT: {r['experiment_name']}")
+        lines.append("=" * 80)
+        lines.append("")
+
+        # Config
+        lines.append("--- Configuration ---")
+        config = r["config"]
+        lines.append(f"  Model Type:      {config.get('model_type', 'N/A')}")
+        lines.append(f"  Optimizer:       {config.get('optimizer_type', 'N/A')}")
+        lines.append(f"  Learning Rate:   {config.get('learning_rate', 'N/A')}")
+        lines.append(f"  Weight Decay:    {config.get('weight_decay', 0)}")
+        lines.append(f"  Dropout Rate:    {config.get('dropout_rate', 0)}")
+        lines.append(f"  Augmentation:    {config.get('augment', False)}")
+        lines.append(f"  Early Stopping:  {config.get('early_stopping', False)} (patience={config.get('patience', 'N/A')})")
+        lines.append(f"  Max Epochs:      {config.get('num_epochs', 'N/A')}")
+        lines.append(f"  Actual Epochs:   {r.get('total_epochs', 'N/A')}")
+        lines.append("")
+
+        # Test Metrics
+        m = r["test_metrics"]
+        lines.append("--- Test Metrics ---")
+        lines.append(f"  Accuracy:   {m['accuracy']*100:.2f}% ({m['accuracy']:.4f})")
+        lines.append(f"  Precision:  {m['precision']:.4f}")
+        lines.append(f"  Recall:     {m['recall']:.4f}")
+        lines.append(f"  F1-Score:   {m['f1_score']:.4f}")
+        lines.append("")
+
+        # Validation Metrics
+        lines.append("--- Best Validation Metrics ---")
+        lines.append(f"  Best Val Loss: {r['best_val_loss']:.4f}")
+        lines.append(f"  Best Val Acc:  {r['best_val_acc']*100:.2f}% ({r['best_val_acc']:.4f})")
+        lines.append("")
+
+        # Confusion Matrix
+        lines.append("--- Confusion Matrix ---")
+        cm = np.array(m['confusion_matrix'])
+        lines.append("              Predicted")
+        lines.append("              Cat    Dog")
+        lines.append(f"Actual Cat    {cm[0][0]:<6} {cm[0][1]:<6}")
+        lines.append(f"       Dog    {cm[1][0]:<6} {cm[1][1]:<6}")
+        lines.append("")
+
+        # Training History (first and last few epochs)
+        history = r["history"]
+        lines.append("--- Training History ---")
+        lines.append("Epoch | Train Loss | Train Acc | Val Loss | Val Acc")
+        lines.append("-" * 55)
+
+        n_epochs = len(history["train_loss"])
+        # Show first 3 epochs
+        for i in range(min(3, n_epochs)):
+            lines.append(
+                f"  {i+1:3d} | {history['train_loss'][i]:.4f}     | "
+                f"{history['train_acc'][i]:.4f}    | {history['val_loss'][i]:.4f}   | "
+                f"{history['val_acc'][i]:.4f}"
+            )
+
+        if n_epochs > 6:
+            lines.append("  ... | ...        | ...       | ...      | ...")
+
+        # Show last 3 epochs
+        for i in range(max(3, n_epochs - 3), n_epochs):
+            lines.append(
+                f"  {i+1:3d} | {history['train_loss'][i]:.4f}     | "
+                f"{history['train_acc'][i]:.4f}    | {history['val_loss'][i]:.4f}   | "
+                f"{history['val_acc'][i]:.4f}"
+            )
+
+        lines.append("")
+
+        # Overfit Analysis
+        final_train_acc = history['train_acc'][-1]
+        final_val_acc = history['val_acc'][-1]
+        gap = final_train_acc - final_val_acc
+        lines.append("--- Overfit/Underfit Analysis ---")
+        lines.append(f"  Final Train Acc: {final_train_acc*100:.2f}%")
+        lines.append(f"  Final Val Acc:   {final_val_acc*100:.2f}%")
+        lines.append(f"  Gap:             {gap*100:.2f}%")
+
+        if gap > 0.10:
+            status = "OVERFIT (gap > 10%)"
+        elif gap > 0.05:
+            status = "SLIGHT OVERFIT (gap 5-10%)"
+        elif final_val_acc < 0.60:
+            status = "UNDERFIT (val_acc < 60%)"
+        else:
+            status = "GOOD FIT"
+        lines.append(f"  Status:          {status}")
+        lines.append("")
+        lines.append("")
+
+    # ===== COMPARISON ANALYSIS =====
+    lines.append("=" * 80)
+    lines.append("PHÂN TÍCH SO SÁNH")
+    lines.append("=" * 80)
+    lines.append("")
+
+    # Find best experiment
+    best_exp = max(all_results, key=lambda x: x["test_metrics"]["accuracy"])
+    lines.append(f"Best Experiment: {best_exp['experiment_name']}")
+    lines.append(f"Best Accuracy:   {best_exp['test_metrics']['accuracy']*100:.2f}%")
+    lines.append("")
+
+    # Overfit comparison table
+    lines.append("--- Overfit Comparison Table (Copy vào report.md) ---")
+    lines.append("| Experiment | Train Acc | Val Acc | Gap | Status |")
+    lines.append("|------------|-----------|---------|-----|--------|")
+
+    for r in all_results:
+        h = r["history"]
+        train_acc = h['train_acc'][-1]
+        val_acc = h['val_acc'][-1]
+        gap = train_acc - val_acc
+
+        if gap > 0.10:
+            status = "Overfit"
+        elif gap > 0.05:
+            status = "Slight Overfit"
+        elif val_acc < 0.60:
+            status = "Underfit"
+        else:
+            status = "Good"
+
+        lines.append(
+            f"| {r['experiment_name']:<20} | {train_acc*100:.2f}% | "
+            f"{val_acc*100:.2f}% | {gap*100:.2f}% | {status} |"
+        )
+
+    lines.append("")
+    lines.append("")
+    lines.append("=" * 80)
+    lines.append("END OF REPORT")
+    lines.append("=" * 80)
+
+    # Write to file
+    report_text = "\n".join(lines)
+    with open(save_path, 'w', encoding='utf-8') as f:
+        f.write(report_text)
+
+    print(f"\n{'*'*60}")
+    print(f"Training report saved to: {save_path}")
+    print(f"{'*'*60}")
+
+    return report_text
 
 
 # Experiment configurations
@@ -434,7 +622,8 @@ EXPERIMENTS = {
         "dropout_rate": 0.0,
         "augment": False,
         "num_epochs": 20,
-        "patience": 10,  # No early stopping effect for baseline
+        "early_stopping": False,  # Baseline: NO early stopping, run full epochs
+        "patience": None,
         "batch_size": 32,
         "img_size": 128,
         "seed": 42,
@@ -450,7 +639,8 @@ EXPERIMENTS = {
         "dropout_rate": 0.0,
         "augment": False,
         "num_epochs": 20,
-        "patience": 10,
+        "early_stopping": False,  # Baseline: NO early stopping, run full epochs
+        "patience": None,
         "batch_size": 32,
         "img_size": 128,
         "seed": 42,
@@ -464,7 +654,8 @@ EXPERIMENTS = {
         "weight_decay": 1e-4,
         "dropout_rate": 0.0,
         "augment": False,
-        "num_epochs": 20,
+        "num_epochs": 30,
+        "early_stopping": True,
         "patience": 5,
         "batch_size": 32,
         "img_size": 128,
@@ -479,7 +670,8 @@ EXPERIMENTS = {
         "weight_decay": 1e-3,
         "dropout_rate": 0.0,
         "augment": False,
-        "num_epochs": 20,
+        "num_epochs": 30,
+        "early_stopping": True,
         "patience": 5,
         "batch_size": 32,
         "img_size": 128,
@@ -494,7 +686,8 @@ EXPERIMENTS = {
         "weight_decay": 0.0,
         "dropout_rate": 0.3,
         "augment": False,
-        "num_epochs": 20,
+        "num_epochs": 30,
+        "early_stopping": True,
         "patience": 5,
         "batch_size": 32,
         "img_size": 128,
@@ -509,7 +702,8 @@ EXPERIMENTS = {
         "weight_decay": 0.0,
         "dropout_rate": 0.5,
         "augment": False,
-        "num_epochs": 20,
+        "num_epochs": 30,
+        "early_stopping": True,
         "patience": 5,
         "batch_size": 32,
         "img_size": 128,
@@ -524,7 +718,8 @@ EXPERIMENTS = {
         "weight_decay": 0.0,
         "dropout_rate": 0.0,
         "augment": True,
-        "num_epochs": 20,
+        "num_epochs": 30,
+        "early_stopping": True,
         "patience": 5,
         "batch_size": 32,
         "img_size": 128,
@@ -540,7 +735,8 @@ EXPERIMENTS = {
         "dropout_rate": 0.0,
         "augment": False,
         "num_epochs": 50,
-        "patience": 5,  # Early stopping with patience=5
+        "early_stopping": True,
+        "patience": 5,  # Demo early stopping effect
         "batch_size": 32,
         "img_size": 128,
         "seed": 42,
@@ -554,7 +750,8 @@ EXPERIMENTS = {
         "weight_decay": 1e-4,
         "dropout_rate": 0.3,
         "augment": True,
-        "num_epochs": 30,
+        "num_epochs": 50,
+        "early_stopping": True,
         "patience": 5,
         "batch_size": 32,
         "img_size": 128,
@@ -613,8 +810,9 @@ def run_all_experiments(data_dir="./data", experiments_to_run=None):
               f"{metrics['recall']:.4f}     "
               f"{metrics['f1_score']:.4f}")
 
-    # Save summary
-    summary_path = os.path.join(config.get("save_dir", "./checkpoints"), "experiments_summary.json")
+    # Save summary JSON
+    save_dir = config.get("save_dir", "./checkpoints") if all_results else "./checkpoints"
+    summary_path = os.path.join(save_dir, "experiments_summary.json")
     summary = [{
         "experiment_name": r["experiment_name"],
         "accuracy": r["test_metrics"]["accuracy"],
@@ -622,13 +820,18 @@ def run_all_experiments(data_dir="./data", experiments_to_run=None):
         "recall": r["test_metrics"]["recall"],
         "f1_score": r["test_metrics"]["f1_score"],
         "best_val_loss": r["best_val_loss"],
-        "best_val_acc": r["best_val_acc"]
+        "best_val_acc": r["best_val_acc"],
+        "total_epochs": r.get("total_epochs", "N/A")
     } for r in all_results]
 
     with open(summary_path, 'w') as f:
         json.dump(summary, f, indent=2)
 
-    print(f"\nSummary saved to: {summary_path}")
+    print(f"\nSummary JSON saved to: {summary_path}")
+
+    # Generate detailed TXT report for filling report.md
+    report_path = os.path.join(save_dir, "training_report.txt")
+    generate_report_txt(all_results, save_path=report_path)
 
     return all_results
 
@@ -652,6 +855,10 @@ if __name__ == "__main__":
         if args.experiment in EXPERIMENTS:
             config = EXPERIMENTS[args.experiment].copy()
             result = run_experiment(config, args.data_dir)
+            # Generate report for single experiment
+            save_dir = config.get("save_dir", "./checkpoints")
+            report_path = os.path.join(save_dir, f"{config['experiment_name']}_report.txt")
+            generate_report_txt([result], save_path=report_path)
         else:
             print(f"Unknown experiment: {args.experiment}")
             print(f"Available experiments: {list(EXPERIMENTS.keys())}")
@@ -661,3 +868,7 @@ if __name__ == "__main__":
         print("Use --all to run all experiments or --experiment <name> for specific one")
         config = EXPERIMENTS["exp0_baseline"].copy()
         result = run_experiment(config, args.data_dir)
+        # Generate report for baseline
+        save_dir = config.get("save_dir", "./checkpoints")
+        report_path = os.path.join(save_dir, f"{config['experiment_name']}_report.txt")
+        generate_report_txt([result], save_path=report_path)
