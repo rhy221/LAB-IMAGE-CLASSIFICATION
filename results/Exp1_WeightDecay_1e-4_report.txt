@@ -1,0 +1,79 @@
+================================================================================
+BÁO CÁO KẾT QUẢ TRAINING - CATS VS DOGS CLASSIFICATION
+Generated: 2026-02-06 17:22:58
+================================================================================
+
+================================================================================
+BẢNG TỔNG HỢP KẾT QUẢ 
+================================================================================
+
+| Experiment | Accuracy | Precision | Recall | F1-Score | Best Val Acc | Epochs |
+|------------|----------|-----------|--------|----------|--------------|--------|
+| Exp1_WeightDecay_1e-4 | 91.20% | 0.9132 | 0.9120 | 0.9119 | 91.48% | 14 |
+
+
+================================================================================
+EXPERIMENT: Exp1_WeightDecay_1e-4
+================================================================================
+
+--- Configuration ---
+  Model Type:      neural_network
+  Optimizer:       adam
+  Learning Rate:   0.001
+  Weight Decay:    0.0001
+  Dropout Rate:    0.0
+  Augmentation:    False
+  Early Stopping:  True (patience=5)
+  Max Epochs:      30
+  Actual Epochs:   14
+
+--- Test Metrics ---
+  Accuracy:   91.20% (0.9120)
+  Precision:  0.9132
+  Recall:     0.9120
+  F1-Score:   0.9119
+
+--- Best Validation Metrics ---
+  Best Val Loss: 0.2150
+  Best Val Acc:  91.48% (0.9148)
+
+--- Confusion Matrix ---
+              Predicted
+              Cat    Dog
+Actual Cat    1106   144   
+       Dog    76     1174  
+
+--- Training History ---
+Epoch | Train Loss | Train Acc | Val Loss | Val Acc
+-------------------------------------------------------
+    1 | 0.5962     | 0.6908    | 0.4920   | 0.7516
+    2 | 0.4163     | 0.8068    | 0.3561   | 0.8492
+    3 | 0.3474     | 0.8469    | 0.3547   | 0.8484
+  ... | ...        | ...       | ...      | ...
+   12 | 0.0791     | 0.9691    | 0.2166   | 0.9300
+   13 | 0.0656     | 0.9761    | 0.3222   | 0.9148
+   14 | 0.0599     | 0.9774    | 0.2499   | 0.9104
+
+--- Overfit/Underfit Analysis ---
+  Final Train Acc: 97.74%
+  Final Val Acc:   91.04%
+  Gap:             6.70%
+  Status:          SLIGHT OVERFIT (gap 5-10%)
+
+
+================================================================================
+PHÂN TÍCH SO SÁNH
+================================================================================
+
+Best Experiment: Exp1_WeightDecay_1e-4
+Best Accuracy:   91.20%
+
+--- Overfit Comparison Table ---
+| Experiment | Train Acc | Val Acc | Gap | Status |
+|------------|-----------|---------|-----|--------|
+| Exp1_WeightDecay_1e-4 | 97.74% | 91.04% | 6.70% | Slight Overfit |
+
+
+================================================================================
+END OF REPORT
+================================================================================
